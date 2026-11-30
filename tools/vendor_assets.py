@@ -1,6 +1,11 @@
 #!/usr/bin/env python3
 """Serve the theme's three third-party stylesheets from this origin instead of two CDNs.
 
+**Update 2026-11-30 (theme 2.1.1):** `tools/dead_css.py` runs first and removes the Font
+Awesome and jupyter-matplotlib links, so this tool vendors KaTeX only; `ASSETS` has one
+entry and `_site/vendor/` one directory. The text below describes the three-stylesheet
+situation of theme 1.4.x and is kept as the record of why the rewrite also covers `.js`.
+
     python3 tools/vendor_assets.py <html-dir> [--base BASE_URL]
 
 Every page fetched three render-blocking stylesheets from `cdn.jsdelivr.net` and
@@ -119,16 +124,6 @@ ASSETS = [
         "0.15.2",
         "vendor/katex/katex.min.css",
     ),
-    (
-        r"https://cdnjs\.cloudflare\.com/ajax/libs/font-awesome/([\d.]+)/css/font-awesome\.css",
-        "4.7.0",
-        "vendor/font-awesome/css/font-awesome.css",
-    ),
-    (
-        r"https://cdn\.jsdelivr\.net/npm/jupyter-matplotlib@([\d.]+)/css/mpl_widget\.css",
-        "0.11.3",
-        "vendor/jupyter-matplotlib/mpl_widget.css",
-    ),
 ]
 
 VENDOR_SRC = pathlib.Path("_site/vendor")
@@ -136,7 +131,13 @@ VENDOR_SRC = pathlib.Path("_site/vendor")
 
 # The same two keys as they appear in the client bundle's props object, where they are
 # property names React reads rather than identifiers a minifier may rename.
-JS_SRI = re.compile(r'\b(?:integrity|crossOrigin):"[^"]*"')
+#
+# Theme 2.x's bundler writes strings in backticks (1.4.x in double quotes), so every quote
+# here is `["'`]`. With double quotes only, the HTML lost its `integrity` while the client
+# bundle kept it, React rendered a `<link>` the markup did not have, and every page threw
+# #418 on hydration (found 2026-11-30 by bisecting the chain; SEO-NOTES.md, "Theme 2.1.1").
+Q = "[\"'`]"
+JS_SRI = re.compile(r'\b(?:integrity|crossOrigin):' + Q + r'[^"\'`]*' + Q)
 
 # And in the markup. Spelled lower-case there, because HTML attributes are.
 HTML_SRI = re.compile(r'\s+(?:integrity|crossorigin)="[^"]*"', re.I)
@@ -171,14 +172,16 @@ def strip_integrity_js(doc: str, href: str) -> str:
     instead of being matched, so that a key in any position -- first, last or between two
     others -- leaves a well-formed object.
     """
-    needle = f'href:"{href}"'
+    needle_rx = re.compile(r'href:' + Q + re.escape(href) + Q)
     out: list[str] = []
     pos = 0
     while True:
-        i = doc.find(needle, pos)
-        if i < 0:
+        m = needle_rx.search(doc, pos)
+        if m is None:
             out.append(doc[pos:])
             return "".join(out)
+        i = m.start()
+        needle = m.group(0)
         open_b = doc.rfind("{", pos, i)
         close_b = doc.find("}", i)
         if (
@@ -212,8 +215,9 @@ def sri_survivors(doc: str, suffix: str, local: str, href: str) -> list[str]:
             if local in t and HTML_SRI.search(t)
         ]
     found = []
-    needle = f'href:"{href}"'
-    i = doc.find(needle)
+    needle_rx = re.compile(r'href:' + Q + re.escape(href) + Q)
+    m = needle_rx.search(doc)
+    i = m.start() if m else -1
     while i >= 0:
         close_b = doc.find("}", i)
         open_b = doc.rfind("{", 0, i)
@@ -225,7 +229,8 @@ def sri_survivors(doc: str, suffix: str, local: str, href: str) -> list[str]:
             obj = doc[i : i + JS_OBJECT_MAX]
         if JS_SRI.search(obj):
             found.append(obj[:JS_OBJECT_MAX])
-        i = doc.find(needle, i + len(needle))
+        m = needle_rx.search(doc, i + 1)
+        i = m.start() if m else -1
     return found
 
 

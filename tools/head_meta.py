@@ -104,7 +104,7 @@ bite -- but a figure still below the fold when the page hydrates is fetched afte
 The honest fix is upstream; the measurement is in section 7.
 
 
-5. The jupyter stylesheets on pages that have no jupyter output
+5. (Superseded 2026-11-30: tools/dead_css.py removes these sheets now, and nothing here touches them.) The jupyter stylesheets on pages that have no jupyter output
 --------------------------------------------------------------
 
 Twelve of the thirty pages are Markdown chapters with no executed cell on them, and all
@@ -234,7 +234,7 @@ can go from poor to good outright rather than merely improving.
 
 196 of those images are inside `<main>`; the other thirty are the navigation logo, one per
 page, which is outside it and is not touched. 193 of the 196 are given `width` and
-`height` read from the file in `_build/html/build/` -- the file's own pixels, never the
+`height` read from the file in `_build/html/_public/` (`build/` under theme 1.4) -- the file's own pixels, never the
 size it renders at. The distinction matters here because 28 of the figures carry an
 inline `style="width:360px"` from the chapter source: the attributes say 555x329 and the
 style still puts it on the page at 360 px wide, which is exactly how it works. Pillow
@@ -371,6 +371,9 @@ import urllib.parse
 
 from PIL import Image
 
+import artefakt
+import turbostream
+
 FONTS = ("inter-latin.woff2", "jetbrains-mono-latin.woff2")
 
 # The tag scanner for the <main> slice. Quoted attribute values are consumed as a unit, so
@@ -441,21 +444,8 @@ OUTLINE_HEADINGS = re.compile(r"<h[234]\b", re.I)
 # MyST writes this on every page whether or not a page has keywords. See section 8.
 EMPTY_KEYWORDS = re.compile(r'<meta\b[^>]*\bname="keywords"[^>]*\bcontent=""[^>]*/?>', re.I)
 
-# The jupyter stylesheets, and the class prefix whose absence says the page has no
-# jupyter output for them to style. See section 5.
-JUPYTER_MARKER = "myst-jp"
-# What makes one inert without making it unmatchable: a media query that is never true.
-# `media` is not one of the four attributes React compares when it hydrates a <link>, so
-# the tag still matches the one the client renders. Section 5 argues the whole of this.
-JUPYTER_INERT = 'media="not all"'
-# Both of them, on every page, once `vendor_assets.py` has rewritten the second one's URL
-# -- which is why this step runs after it, and why the postcondition insists on two.
-JUPYTER_CSS_PER_PAGE = 2
-JUPYTER_CSS = re.compile(
-    r'<link\b[^>]*href="[^"]*(?:thebe-core[^"]*\.css|jupyter-matplotlib/mpl_widget\.css)"'
-    r"[^>]*/?>",
-    re.I,
-)
+# (The jupyter stylesheets were made inert here until 2026-11-30; tools/dead_css.py now
+# removes them, and the code that guarded their inert state is gone with them.)
 
 # The preview card floor: 1200x630 is what summary_large_image renders, and a card has to
 # be landscape to survive the crop. The byte ceiling is argued in section 6.
@@ -587,7 +577,22 @@ def strip_payload_title(doc: str, name: str) -> tuple[str, bool]:
                     changed = True
         return changed
 
-    return edit_payload(doc, mutate)
+    def turbo(daten: list) -> int:
+        n = 0
+        for route in turbostream.routen(daten):
+            for holder in ("project", "config"):
+                h = turbostream.hole(daten, route, holder)
+                if h is None or not isinstance(h[1], dict):
+                    continue
+                t = turbostream.hole(daten, h[1], "title")
+                if t is not None and t[1] == name:
+                    turbostream.setze(daten, h[1], "title", "")
+                    n += 1
+        return n
+
+    doc, n_turbo = turbostream.bearbeiten(doc, turbo)
+    doc, changed = edit_payload(doc, mutate)
+    return doc, changed or n_turbo > 0
 
 
 def payload_card(doc: str) -> str | None:
@@ -595,6 +600,18 @@ def payload_card(doc: str) -> str | None:
 
     `thumbnailOptimized` first, because that is the order the theme's meta() reads them.
     """
+    daten = turbostream.lesen(doc)
+    if daten is not None:
+        for route in turbostream.routen(daten):
+            page = turbostream.hole(daten, route, "page")
+            front = turbostream.hole(daten, page[1], "frontmatter") if page and isinstance(page[1], dict) else None
+            if front is None or not isinstance(front[1], dict):
+                continue
+            for key in ("thumbnailOptimized", "thumbnail"):
+                got = turbostream.hole(daten, front[1], key)
+                if got is not None and isinstance(got[1], str):
+                    return got[1]
+        return None
     found = read_payload(doc)
     if found is None:
         return None
@@ -634,12 +651,30 @@ def set_payload_card(doc: str, card: str) -> tuple[str, bool]:
                 continue
             for key in ("thumbnail", "thumbnailOptimized"):
                 url = front.get(key)
-                if isinstance(url, str) and "/build/" in url and not url.endswith(card):
-                    front[key] = f"{url.rsplit('/build/', 1)[0]}/build/{card}"
+                parts = artefakt.spalte(url) if isinstance(url, str) else None
+                if parts is not None and not url.endswith(card):
+                    front[key] = f"{parts[0]}/{parts[1]}/{card}"
                     changed = True
         return changed
 
-    return edit_payload(doc, mutate)
+    def turbo(daten: list) -> int:
+        cache: dict[str, int] = {}
+        n = 0
+        for node in turbostream.kartenknoten(daten):
+            for key in ("thumbnail", "thumbnailOptimized"):
+                got = turbostream.hole(daten, node, key)
+                if got is None or not isinstance(got[1], str):
+                    continue
+                parts = artefakt.spalte(got[1])
+                if parts is None or got[1].endswith(card):
+                    continue
+                turbostream.setze(daten, node, key, f"{parts[0]}/{parts[1]}/{card}", cache)
+                n += 1
+        return n
+
+    doc, n_turbo = turbostream.bearbeiten(doc, turbo)
+    doc, changed = edit_payload(doc, mutate)
+    return doc, changed or n_turbo > 0
 
 
 def site_origin(site: str) -> str:
@@ -652,6 +687,16 @@ def site_origin(site: str) -> str:
 
 def payload_domain(doc: str) -> str | None:
     """What the payload says `page.domain` is; None when there is no payload or no page."""
+    daten = turbostream.lesen(doc)
+    if daten is not None:
+        for route in turbostream.routen(daten):
+            page = turbostream.hole(daten, route, "page")
+            if page is None or not isinstance(page[1], dict):
+                continue
+            dom = turbostream.hole(daten, page[1], "domain")
+            if dom is not None:
+                return dom[1]
+        return None
     found = read_payload(doc)
     if found is None:
         return None
@@ -679,7 +724,22 @@ def set_payload_domain(doc: str, origin: str) -> tuple[str, bool]:
                 changed = True
         return changed
 
-    return edit_payload(doc, mutate)
+    def turbo(daten: list) -> int:
+        n = 0
+        for route in turbostream.routen(daten):
+            page = turbostream.hole(daten, route, "page")
+            if page is None or not isinstance(page[1], dict):
+                continue
+            dom = turbostream.hole(daten, page[1], "domain")
+            if dom is not None and dom[1] != origin:
+                turbostream.setze(daten, page[1], "domain", origin)
+                turbostream.verwaist_leeren(daten, dom[0])
+                n += 1
+        return n
+
+    doc, n_turbo = turbostream.bearbeiten(doc, turbo)
+    doc, changed = edit_payload(doc, mutate)
+    return doc, changed or n_turbo > 0
 
 
 def set_json_domain(root: pathlib.Path, origin: str) -> tuple[int, int]:
@@ -841,9 +901,10 @@ def built_asset(root: pathlib.Path, src: str) -> pathlib.Path | None:
     broken image, and a tool that reads the pixel sizes of the figures is the one that
     should say so.
     """
-    if "/build/" not in src:
+    parts = artefakt.spalte(src)
+    if parts is None:
         return None
-    path = root / "build" / src.rsplit("/build/", 1)[1]
+    path = root / parts[1] / parts[2]
     if not path.is_file():
         sys.exit(f"::error::{src} is not in the build; {path} does not exist")
     return path
@@ -1346,43 +1407,6 @@ def drop_keywords(doc: str) -> tuple[str, int]:
     return EMPTY_KEYWORDS.subn("", doc)
 
 
-def inert_jupyter_css(doc: str, where: str) -> tuple[str, int]:
-    """Make the jupyter stylesheets inert on a page with no jupyter output.
-
-    `media="not all"` on the tag the theme wrote, not the tag's removal: the client
-    renders both links on every page and hydration matches them by `rel`, `href`,
-    `crossorigin` and `title`, so a missing tag costs the whole document. Section 5.
-
-    The page is left exactly as it is when there *is* output on it: this is 87 kB of
-    stylesheet that the eighteen notebook pages genuinely need. A second run finds the
-    attribute already there and changes nothing. A tag that already carries some other
-    `media` is the theme having taken this over, which is a thing to stop for.
-    """
-    if JUPYTER_MARKER in doc:
-        return doc, 0
-
-    n = 0
-
-    def fix(m: re.Match) -> str:
-        nonlocal n
-        tag = m.group(0)
-        if JUPYTER_INERT in tag:
-            return tag
-        other = re.search(r'\bmedia="([^"]*)"', tag, re.I)
-        if other:
-            sys.exit(
-                f'::error::{where}: a jupyter stylesheet already carries media='
-                f'"{other.group(1)}", so the theme now sets it itself. Read section 5 '
-                f"before overwriting it: this attribute is load-bearing for hydration, "
-                f"and two of us writing it is how that breaks quietly."
-            )
-        n += 1
-        # Inside the angle brackets, without whatever trailing slash was there, so the
-        # tag comes back out in the one form MyST writes.
-        return f"<{tag[1:-1].rstrip('/').rstrip()} {JUPYTER_INERT}/>"
-
-    return JUPYTER_CSS.sub(fix, doc), n
-
 
 def social_card(root: pathlib.Path, index_html: str) -> str:
     """The filename of the built preview card, read off the landing page.
@@ -1432,9 +1456,10 @@ def card_ok(path: pathlib.Path) -> tuple[bool, str]:
 
 def card_file(root: pathlib.Path, url: str) -> pathlib.Path:
     """The built file an og:image points at, whether the URL is absolute or not yet."""
-    if "/build/" not in url:
+    parts = artefakt.spalte(url)
+    if parts is None:
         sys.exit(f"::error::og:image {url} is not a built asset; cannot check its size")
-    return root / "build" / url.rsplit("/build/", 1)[1]
+    return root / parts[1] / parts[2]
 
 
 def vet_card(doc: str, root: pathlib.Path, card: str) -> tuple[str, str]:
@@ -1460,9 +1485,10 @@ def vet_card(doc: str, root: pathlib.Path, card: str) -> tuple[str, str]:
     # tags, while in a local build neither is absolute yet, and the prefix is the only
     # place that difference lives.
     def swap(m: re.Match) -> str:
-        if "/build/" not in m.group(2):
+        parts = artefakt.spalte(m.group(2))
+        if parts is None:
             sys.exit(f"::error::{m.group(0)} is not a built asset; cannot replace it")
-        return m.group(1) + m.group(2).rsplit("/build/", 1)[0] + f"/build/{card}" + m.group(3)
+        return m.group(1) + parts[0] + f"/{parts[1]}/{card}" + m.group(3)
 
     for kind, name in (("property", "og:image"), ("name", "image")):
         doc = re.sub(rf'(<meta {kind}="{name}" content=")([^"]*)(")', swap, doc)
@@ -1494,7 +1520,7 @@ def main() -> None:
 
     pages = sorted(root.rglob("index.html"))
     card = social_card(root, index.read_text(encoding="utf-8"))
-    trimmed = n_lazy = n_preload = n_tags = n_css = n_cards = n_keywords = n_outline = 0
+    trimmed = n_lazy = n_preload = n_tags = n_cards = n_keywords = n_outline = 0
     n_chrome_sized = n_named = 0
     chrome_ratios: dict[str, tuple[int, int]] = {}
     n_modulepreload = 0
@@ -1551,9 +1577,6 @@ def main() -> None:
         if args.drop_modulepreload:
             doc, dropped_mp = drop_modulepreloads(doc)
             n_modulepreload += dropped_mp
-
-        doc, inerted_css = inert_jupyter_css(doc, str(f))
-        n_css += inerted_css
 
         entries = outline_entries(doc)
         doc, reserved = reserve_outline(doc, entries)
@@ -1618,6 +1641,15 @@ def main() -> None:
             r'"(?:project|config)":\{[^{}]*"title":"' + re.escape(name), doc
         ):
             sys.exit(f"::error::{f} would get its title suffix back on hydration")
+        daten = turbostream.lesen(doc)
+        if str(rel) != "." and daten is not None:
+            for route in turbostream.routen(daten):
+                for holder in ("project", "config"):
+                    h = turbostream.hole(daten, route, holder)
+                    t = turbostream.hole(daten, h[1], "title") if h and isinstance(h[1], dict) else None
+                    if t is not None and t[1] == name:
+                        sys.exit(f"::error::{f} would get its title suffix back on hydration "
+                                 f"(turbo-stream payload)")
         # page.domain, by value and not by the absence of localhost: a field that is wrong
         # in a different way must fail too. The broader "no localhost:3000 anywhere" is
         # the artifact gate's in pages.yml, which runs after every step that writes.
@@ -1626,27 +1658,6 @@ def main() -> None:
             sys.exit(f"::error::{f} has no page.domain in its hydration payload")
         if domain != origin:
             sys.exit(f"::error::{f} says page.domain is {domain}, expected {origin}")
-        # Present *and* inert, which is the opposite of what this asserted before
-        # 2026-10-18. A missing tag is the failure now: see section 5. Both counts are
-        # checked, because a page carrying one of the two means `vendor_assets.py` has
-        # not run yet -- JUPYTER_CSS only matches the ipympl URL after it is rewritten --
-        # and this step would then be inerting half of what it reports.
-        jupyter_tags = JUPYTER_CSS.findall(doc)
-        if len(jupyter_tags) != JUPYTER_CSS_PER_PAGE:
-            sys.exit(
-                f"::error::{f} links {len(jupyter_tags)} jupyter stylesheets, expected "
-                f"{JUPYTER_CSS_PER_PAGE}. Either this ran before vendor_assets.py, or the "
-                f"theme's links() changed and section 5 needs re-reading."
-            )
-        if JUPYTER_MARKER not in doc:
-            for tag in jupyter_tags:
-                if JUPYTER_INERT not in tag:
-                    sys.exit(
-                        f"::error::{f} has no jupyter output but its jupyter stylesheet is "
-                        f"not inert: {tag}. It must stay in the document and carry "
-                        f"{JUPYTER_INERT} -- removing it costs the whole page on hydration "
-                        f"(section 5, SEO-NOTES.md §20)."
-                    )
         if EMPTY_KEYWORDS.search(doc):
             sys.exit(f"::error::{f} still carries an empty keywords meta")
         # The outline reservation, recomputed from the page rather than from what the
@@ -1766,7 +1777,7 @@ def main() -> None:
         f"{len(sizes)} figures sized, {len(ratios)} given the ratio alone "
         f"({len(unsized)} not measurable), "
         f"{n_lazy} figures lazy-loaded, {n_preload} image preloads dropped, "
-        f"{n_css} jupyter stylesheets made inert, {n_keywords} empty keywords metas dropped, "
+        f"{n_keywords} empty keywords metas dropped, "
         f"{n_cards} og:image replaced with {card}, "
         f"{n_outline} outlines reserved{span}, "
         f"{n_domain} page.domain set to {origin} ({json_changed}/{json_carrying} page JSON), "

@@ -564,3 +564,25 @@ because it and konradvoelkel.com's `Person` node were made to state the union of
 ds-skript `926d3bb` still has the eleven with `scholar.google.de`, and `3a9a62a` here had
 promised the list "worded identically in all four lecture scripts". Either the other three
 follow or the difference is meant; nothing records which.
+
+
+## The EiDL tools already build theme 2.x, and two things they do not do here (2026-11-30)
+
+For whoever ports the German pipeline to book-theme 2.x (its `template: book-theme` is unpinned,
+see the section above). Nothing in the German repositories was changed from here.
+
+`eidl-skript` (since 2026-11-27) and now this edition build on 2.1.1. The pieces that exist, with
+the problem each solves: `tools/artefakt.py` (`build/` vs `_public/`), `tools/turbostream.py` (the
+payload is a turbo stream, not `window.__remixContext`), `tools/hydration.py` (React drops all 12
+head tags the chain writes), `_site/vendor/install_template.py` (fetch, hash-check, patch).
+Two lessons from porting them here that the EiDL copies do not carry:
+
+* **Match the bundle's quoting.** 2.x writes strings in backticks. `vendor_assets.py` (ds-skript
+  lineage, also here) matched `integrity:"…"` with double quotes, silently stripped nothing, and
+  its own postcondition used the same pattern and reported 0 survivors. Result: #418 on every page.
+  Fixed in this edition's `tools/vendor_assets.py` (`Q = "[\"'`]"`).
+* **`no_css_dialog.py` is not free.** EiDL removes the theme's "Site not loading correctly?" dialog;
+  on this edition that brings #418 back on every page (bisected). EiDL already has #418 on every
+  page, so it does not see the cost. See SEO-NOTES.md §35.
+
+The sameAs-list question of the section above is unchanged and still Konrad's.

@@ -129,16 +129,33 @@ jobs:
           [ "$got" = "$v" ] || { echo "::error::myst reports $got, requirements.txt pins $v"; exit 1; }
           echo "mystmd $v"
 
+      - uses: actions/cache@v4
+        with:
+          path: _build/cache/book-theme.zip
+          key: book-theme-2.1.1-9104dd5e
+
+      - name: Install the site theme (book-theme 2.1.1, hash-checked and patched)
+        # The release asset is fetched, checked against the SHA-256 pinned in the script,
+        # patched (box markup, heading anchor) and unpacked where MyST looks for a site
+        # template before it downloads one. See _site/vendor/install_template.py.
+        run: python3 _site/vendor/install_template.py
+
       - name: Build the book
         # Same layout check as in pages.yml: this is the only workflow that runs on pull
         # requests, so without it a PR moving the theme pin shows green here and breaks the
         # deploy after merge (SEO-NOTES.md §34).
         run: |
           myst build --html
-          [ -f _build/html/config.json ] || {
-            echo "::error::_build/html has no config.json: the build is not in the book-theme v1 layout the deploy expects (SEO-NOTES.md §34)."
+          # Theme 2.x writes config.json beside the pages' data, not into the site folder;
+          # the steps after this one (freshness.py, inject_jsonld.py) read it from the
+          # artifact, so it is copied. Both files are also the check that the build is in
+          # the layout those steps expect: `_public/` holds the figures, config.json the toc.
+          [ -d _build/html/_public ] && [ -f _build/site/config.json ] || {
+            echo "::error::the build is not in the book-theme 2.x layout the steps after it expect (no _build/html/_public or no _build/site/config.json)."
+            echo "::error::Usually the theme moved: _site/vendor/install_template.py pins 2.1.1 by hash, and moving it means porting tools/ and the gate (SEO-NOTES.md, 'Theme 2.1.1')."
             exit 1
           }
+          cp _build/site/config.json _build/html/config.json
 
       - uses: actions/upload-artifact@v4
         with:
