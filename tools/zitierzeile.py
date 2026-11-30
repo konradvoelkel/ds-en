@@ -83,6 +83,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import freshness  # noqa: E402  -- the same date source, see the docstring
 import turbostream as ts  # noqa: E402
 
+# <script> blocks, any case and any spacing in the closing tag (CodeQL: bad HTML filtering regexp).
+SKRIPTE = re.compile(r"<script\b.*?</script\s*>", re.S | re.I)
+
 MARKE = "Last updated "
 ANKER = '<div class="myst-backmatter-parts">'
 DOI = "10.5281/zenodo.23444644"
@@ -197,7 +200,7 @@ def html_patchen(pfad: Path, text: str) -> int:
     n = 0
     absatz = f"<p>{text}</p>"
     if absatz not in doc:
-        if MARKE in re.sub(r"<script.*?</script>", "", doc, flags=re.S):
+        if MARKE in SKRIPTE.sub("", doc):
             raise SystemExit(f"ERROR: {pfad}: a '{MARKE}' line exists but is not the expected "
                              f"one (other date or address?) -- build from clean")
         if doc.count(ANKER) != 1:
@@ -270,7 +273,7 @@ def llms_full_patchen(pfad: Path, je_url: dict[str, str]) -> int:
 def pruefen_html(pfad: Path, text: str) -> list[str]:
     doc = pfad.read_text(encoding="utf-8")
     fehler = []
-    ohne_skripte = re.sub(r"<script.*?</script>", "", doc, flags=re.S)
+    ohne_skripte = SKRIPTE.sub("", doc)
     if ohne_skripte.count(f"<p>{text}</p>") != 1 or ohne_skripte.count(MARKE) != 1:
         fehler.append(f"markup: {ohne_skripte.count(f'<p>{text}</p>')}x expected line, "
                       f"{ohne_skripte.count(MARKE)}x '{MARKE}'")
