@@ -1,3 +1,13 @@
+NOTE 2026-11-30 -- only KaTeX is vendored now
+---------------------------------------------
+With theme 2.1.1 the Font Awesome and jupyter-matplotlib stylesheets are no longer served
+from here, or from anywhere: tools/dead_css.py removes their <link> tags and the matching
+entries of the theme's links() array, because this book contains nothing they style (no
+ipywidgets view, no thebe kernel). Their files and licences were deleted from this
+directory (they remain in git history, at the hashes listed below). What follows is the
+record of 2026-10-16 and still describes KaTeX exactly; read "three stylesheets" as "the
+three the theme linked, one of which is still ours to serve".
+
 The three third-party stylesheets the MyST book theme loads, and why they are here
 =================================================================================
 

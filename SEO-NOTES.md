@@ -3913,6 +3913,9 @@ crawl, and the mail's "validate fix" button asks for that crawl sooner.
 
 ## 34. The site theme is pinned: book-theme v2 changed the output layout under the chain (2026-11-16)
 
+> **Superseded by §35 (2026-11-30):** the chain is ported and the site builds on theme 2.1.1. The pin
+> described here is gone; the account of what broke on 2026-11-16 stays as the record.
+
 Written from the personal-website session, which had pushed `b3f5678` (author `sameAs` aligned
 with konradvoelkel.com) and found its Pages run red. The first version of this section (in
 `61cfb37`) got the mechanism wrong; the review by this repository's own session corrected it,
@@ -3960,3 +3963,95 @@ over the v2 site, so a PR moving the pin would have passed and broken the deploy
 ds-skript, eipy-skript and eidl-skript still say `template: book-theme` with mystmd 1.11.0, so
 their next pipelines build v2 sites (reported to Konrad, and in UPSTREAM-NOTES.md since the
 same evening, with what the German pipeline is expected to do).
+
+
+## 35. Theme 2.1.1: the chain ported, and what the port found (2026-11-30)
+
+**Why.** The EiDL edition (`eidl-skript`) moved to book-theme 2.1.1 on 2026-11-27 and ran four SEO
+audits on it, the fourth on 2026-11-29. Konrad asked for everything from it that applies here, and
+for 2.1.1. Nothing in the book's text changed (it is frozen until February 2027); this is tools,
+workflows and notes. The EiDL files are the source of each port, named in each docstring.
+
+**The theme.** `myst.yml` says `template: book-theme` again, but it no longer resolves to a
+branch: `_site/vendor/install_template.py` fetches the release asset of `myst-to-react@2.1.1`
+(23,487,865 bytes), refuses it unless its SHA-256 is `9104dd5e…10128a`, unpacks it into
+`_build/templates/site/myst/book-theme` (where MyST looks before it downloads anything), and
+patches the bundles. The archive is not in the repository (EiDL keeps it there; that costs 23.5 MB
+per theme bump). `actions/cache` keeps it between runs. mystmd moved 1.11.0 → **1.13.0** (2.x needs
+≥ 1.12 for `multiple: true` options); `requirements.txt` and `uv.lock` say so, `pyproject.toml`
+says `>=1.13.0`. The patches are structure only, no translation: the prf/admonition boxes stop being
+`<aside>` (`<div role="note">`, `role="group"` + `aria-labelledby`), their header lines become `<p>`
+so text extraction keeps them (EiDL measured 3 of 101 headers extracted before), and the heading
+anchor's "¶" text node is emptied and drawn by `.ds-anchor:empty::after` in `custom-style.css`.
+This book has no prf boxes, only admonitions, so the box patches that matter here are the
+`<aside>` and the admonition header.
+
+**The layout, and the three things that were not in the plan.**
+
+* `_public/` instead of `build/`: `tools/artefakt.py` detects it, and `head_meta.py`,
+  `optimize_images.py` and the workflows use it. `config.json` is written to `_build/site/` and
+  the build step copies it into the artifact (`freshness.py` and `inject_jsonld.py` read it); the
+  build step's guard is now "`_public/` and `_build/site/config.json` exist".
+* The hydration payload is a **turbo stream**, a flat array, not JSON: `tools/turbostream.py`
+  reads and edits it, and `head_meta.py` (title, card, `page.domain`) and `trailing_slash.py` (link
+  and footer URLs) edit both formats. Appending, never rewriting in place; an orphaned old string
+  is blanked (`verwaist_leeren`) because the gate greps for `pre.render`. The prerender origin is
+  `http://pre.render` and no longer `localhost:3000`; the `sed` and the gate know both.
+* **`vendor_assets.py` was blind to 2.x and said it was fine.** The 2.x bundler writes strings in
+  backticks. The tool matched `href:"…"` and `integrity:"…"` with double quotes only, so the HTML
+  link lost its `integrity` and the client bundle kept it. React then rendered a `<link>` the markup
+  did not have: **#418 on every page**. Its postcondition ("0 still pinned by integrity or
+  crossOrigin") used the same quotes and reported 0. Found by bisecting the chain in the browser
+  (raw build clean; each step added to the old chain; only the old chain with the unfixed tool
+  failed). Both now use `["'`]`. Any other tool that matches the bundle's strings has the same risk.
+
+**Ported (each with `--check`, each shown red on a planted breakage):**
+
+| tool | what it does here | measured |
+|---|---|---|
+| `artefakt.py`, `turbostream.py` | the two layout facts above | |
+| `stable_card.py` | the card under `/_public/social-card.png` instead of a per-build hash | 97 references in 35 files |
+| `suchindex.py` | raw TeX out of `myst.search.json` snippets | 143 of 512 entries had backslashes; 7019 → 100 (all code) |
+| `hydration.py` | re-injects the head tags React throws away | **all 12** protected tags per page were gone from the live DOM within 5 s before it, 12 of 12 after; card in the payload made absolute |
+| `dead_css.py`, `check_css_assets.py` | the Font Awesome and jupyter-matplotlib sheets removed (pages and `links()` array); every `url()` resolves | 60 `<link>`, 2 array entries |
+| `webp.py` | `<picture>` with 1x/2x WebP, payload `urlOptimized`, notebook outputs repointed; PNG stays as fallback, card and JSON-LD | 187 figures 6.29 → 3.82 MB (-39 % on top of `optimize_images`), the tool's own tally for a 1x visitor 6.78 → 4.25 MB |
+
+`dead_css` **overrides §9d** ("Font Awesome looks unused and is not"): that held for 1.4.x, where
+thebe's run buttons used it. Nothing here has a widget view or a thebe kernel, and the tool stops
+the step if a page ever does. `head_meta.py`'s "make the jupyter stylesheets inert" code is gone
+with it. Font Awesome and mpl_widget files and licences left `_site/vendor/`.
+
+**Deliberately not done.**
+
+* `image_dims.py` and `outline_reserve.py` (EiDL): ported, then deleted. `head_meta.py` already does
+  both, with a postcondition (§7, §9), and works under 2.x now that it finds `_public/`.
+* `precompress.py`: §30 stands. GitHub Pages gzips on the fly.
+* **`no_css_dialog.py`** (EiDL removes the theme's "Site not loading correctly?" dialog from the
+  HTML, because it is the first text in the document for anything that reads text): ported and
+  measured **here to throw #418 on every page**. Bisected: adding only this step to the clean chain
+  brings the error and a second KaTeX `<link>` back (React re-renders the root). EiDL has #418 on
+  every page already (on 1.4.1 too) and accepts it; this edition has been free of it since §20, so
+  the dialog stays. The §27 conclusion ("data-nosnippet"; do not remove) is not reopened by this.
+* `zitierzeile.py` (a "last updated · address · cite" line on each chapter): written, **not wired**.
+  It would add one visible paragraph to every chapter; Konrad decides.
+
+**What the new gate adds.** `stable_card`, `suchindex`, `dead_css`, `webp` and `hydration` each run
+`--check` after everything else. `hydration --check` refuses a page whose guard no longer fits its
+head, which is what catches any step added later that writes tags after it. The hreflang count in
+the gate counts `<link>` tags now (the guard carries the same three as JSON). The inline `url()`
+check is the tool's.
+
+**Not verified.** Not deployed; the Pages run is the test. No PageSpeed numbers (EiDL's own 45 runs
+showed no gain in the score and a smaller TBT tail; do not expect more here). `hydration.py
+--check-rendered` needs Playwright and was not run; its in-page check was run by hand. Firefox and
+Safari. Whether the 2.x visual output differs from 1.4.1 beyond the breadcrumb line EiDL measured
+(4 px). The 721 px column constant in `webp.py` was measured once. MathJax is fetched from cdnjs on
+the notebook pages that carry an output needing it (5 requests on `/kmeans/`). Not new: the same five
+appear on a v1 build of 2026-11-16 (an unprocessed local copy, so this is not a statement about the live
+site). It is the one remaining third-party request.
+
+**The rule this adds.** Whoever raises the theme or mystmd re-surveys, on the *rendered* DOM, which
+head tags survive hydration (`hydration.py`'s list) and whether any string-matching tool still
+matches the bundle's quoting. Raw-vs-hydrated and chain-prefix bisection in the browser is how
+both problems here were found; the build's own postconditions had passed.
+

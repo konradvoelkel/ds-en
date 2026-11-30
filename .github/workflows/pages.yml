@@ -210,22 +210,39 @@ jobs:
           fi
           echo "PDF looks complete: $((bytes / 1024 / 1024)) MB"
 
+      - uses: actions/cache@v4
+        with:
+          path: _build/cache/book-theme.zip
+          key: book-theme-2.1.1-9104dd5e
+
+      - name: Install the site theme (book-theme 2.1.1, hash-checked and patched)
+        # The release asset is fetched, checked against the SHA-256 pinned in the script,
+        # patched (box markup, heading anchor) and unpacked where MyST looks for a site
+        # template before it downloads one. See _site/vendor/install_template.py.
+        run: python3 _site/vendor/install_template.py
+
       - name: Build the book
         # Without BASE_URL every asset path points at the domain root -- or, when the site
         # is served from a subpath, at the wrong place entirely. The published site then
         # loads nothing at all while still answering 200, so it fails quietly.
         #
-        # The steps after this one read book-theme v1's output layout (config.json, build/
-        # chunks, the hydration payload). Theme v2 builds without error but in another layout,
-        # and on 2026-11-16 that surfaced only as a traceback in freshness.py. The check says
-        # what happened instead (SEO-NOTES.md §34). checks.yml carries the same check.
+        # The steps after this one read book-theme 2.x's output layout (_public/ chunks, the
+        # turbo-stream hydration payload, config.json copied from _build/site). A theme in
+        # another layout builds without error and used to surface only as a traceback in
+        # freshness.py (the Pages run of 2026-11-16); the check says what happened instead
+        # (SEO-NOTES.md §34). checks.yml carries the same check.
         run: |
           myst build --html
-          [ -f _build/html/config.json ] || {
-            echo "::error::_build/html has no config.json: the build is not in the book-theme v1 layout the steps after it expect."
-            echo "::error::Usually the site theme moved: myst.yml pins book-theme to one commit, and moving it means porting tools/ and the gate (SEO-NOTES.md §34)."
+          # Theme 2.x writes config.json beside the pages' data, not into the site folder;
+          # the steps after this one (freshness.py, inject_jsonld.py) read it from the
+          # artifact, so it is copied. Both files are also the check that the build is in
+          # the layout those steps expect: `_public/` holds the figures, config.json the toc.
+          [ -d _build/html/_public ] && [ -f _build/site/config.json ] || {
+            echo "::error::the build is not in the book-theme 2.x layout the steps after it expect (no _build/html/_public or no _build/site/config.json)."
+            echo "::error::Usually the theme moved: _site/vendor/install_template.py pins 2.1.1 by hash, and moving it means porting tools/ and the gate (SEO-NOTES.md, 'Theme 2.1.1')."
             exit 1
           }
+          cp _build/site/config.json _build/html/config.json
 
       - name: Re-encode the figures
         # Measured on the live site 2026-10-16: 21.3 MB of images over 30 pages, and a
@@ -246,7 +263,7 @@ jobs:
           npy=$(grep '^numpy==' requirements.txt | cut -d= -f3)
           [ -n "$pil" ] && [ -n "$npy" ] || { echo "::error::no pillow/numpy pin in requirements.txt"; exit 1; }
           python3 -m pip install --quiet "pillow==$pil" "numpy==$npy"
-          python3 tools/optimize_images.py _build/html/build
+          python3 tools/optimize_images.py _build/html/_public
 
       - name: Write the absolute URLs MyST cannot write itself
         run: |
@@ -256,7 +273,9 @@ jobs:
           # static build and writes that server's origin into them. Without this step the
           # deployed sitemap lists 30 URLs on "http://localhost:3000" and robots.txt sends
           # crawlers to a machine that does not exist -- i.e. the site ships no sitemap.
-          sed -i "s|http://localhost:3000|$SITE|g" _build/html/sitemap.xml _build/html/robots.txt
+          # Theme 2.x prerenders against http://pre.render, 1.4.x against localhost:3000; both are
+          # replaced, and the gate below refuses either one surviving.
+          sed -i -e "s|http://localhost:3000|$SITE|g" -e "s|http://pre.render|$SITE|g" _build/html/sitemap.xml _build/html/robots.txt
 
           # The licence, where a crawler can read it. Every AI crawler is already allowed
           # by the Allow: / above, and that is the right posture for a book whose point is
@@ -304,7 +323,7 @@ jobs:
           # absolute URL; Slack, LinkedIn, Mastodon and WhatsApp cannot resolve a relative
           # one and show no preview card at all.
           find _build/html -name '*.html' -exec \
-            sed -i "s|content=\"$BASE_URL/build/|content=\"$SITE/build/|g" {} +
+            sed -i "s|content=\"$BASE_URL/_public/|content=\"$SITE/_public/|g" {} +
 
           # MyST emits neither a canonical nor a twitter:card. The canonical matters
           # because the same text is also published as a PDF and because this edition is
@@ -399,9 +418,18 @@ jobs:
           # to leave lying in the artifact.
           find _build/html -name '*.css' -exec sed -i "s|__BASE__|$BASE_URL|g" {} +
 
-          # The theme's own three stylesheets -- KaTeX, Font Awesome and the
-          # jupyter-matplotlib widget CSS -- served from here instead of from jsdelivr and
-          # cdnjs, along with the twenty KaTeX font files a page with mathematics pulls
+          # The theme links two stylesheets this book cannot use -- Font Awesome (icons of
+          # ipywidgets views) and the jupyter-matplotlib widget sheet. tools/dead_css.py
+          # removes both, from the pages and from the root route's links() array, so
+          # hydration does not bring them back. In theme 2.x thebe-core.css is no longer a
+          # linked sheet at all. Overrides SEO-NOTES.md §9d ("Font Awesome looks unused and
+          # is not"): that was true of 1.4.x, where thebe's run/stop buttons used it; no
+          # page here has a widget view or a thebe key, and the guard in the tool stops the
+          # step if one ever does. Before vendor_assets.py, which then has only KaTeX left.
+          python3 tools/dead_css.py _build/html
+
+          # The theme's remaining stylesheet, KaTeX, served from here instead of from
+          # jsdelivr, along with the twenty KaTeX font files a page with mathematics pulls
           # after them. Same argument as the webfonts above, one step further out: these
           # are the theme's <link> tags rather than our stylesheet, so they are rewritten
           # after the build. _site/vendor/PROVENANCE.txt has the files, hashes and licences.
@@ -410,6 +438,7 @@ jobs:
           # covers .js too -- without that, hydration re-adds the CDN links and the page
           # fetches both copies. See the tool's docstring.
           python3 tools/vendor_assets.py _build/html --base "$BASE_URL"
+          python3 tools/check_css_assets.py _build/html --base "$BASE_URL"
 
           # Trim the title suffix, add og:url and og:site_name, preload the fonts, and
           # lazy-load the figures below the fold -- which also means dropping the
@@ -480,6 +509,43 @@ jobs:
           # into the pages, so that nothing after it puts a href back. SEO-NOTES.md §32.
           python3 tools/trailing_slash.py _build/html --base "$BASE_URL"
 
+          # The preview card under a name that does not change at every build. MyST names
+          # every copied file after a hash of its bytes, and two copies of the card sit in
+          # _public/ under two hashes; every og:image therefore changes whenever the
+          # artifact is rebuilt, and a share preview cached by Facebook, Slack or X points
+          # at a file that is gone. Ported from the EiDL edition (SEO-NOTES.md, "Theme
+          # 2.1.1"). After every step that writes the card's address, before the gate.
+          python3 tools/stable_card.py _build/html
+
+          # Deliberately NOT here: tools/no_css_dialog.py (EiDL's removal of the theme's
+          # "Site not loading correctly?" dialog from the HTML). On this book it makes React
+          # throw #418 on every page -- the client renders the dialog the markup no longer
+          # has -- and this edition has been free of that error since SEO-NOTES.md §20. The
+          # dialog stays; what it costs is in SEO-NOTES.md, "Theme 2.1.1".
+
+          # The figures as WebP, in two sizes where the declared width allows, with
+          # <picture> in the markup and the matching entries in the hydration payload so
+          # React does not render the PNG again. The PNG stays as the fallback and for the
+          # card, JSON-LD and llms.txt. -39 % on top of optimize_images.py (measured here:
+          # 6.29 -> 3.82 MB over 187 figures). After every step that writes figure
+          # addresses; before the guard.
+          python3 tools/webp.py _build/html
+
+          # Raw LaTeX out of the search snippets: the theme's search reads myst.search.json,
+          # which carries each section's formulas as TeX source (143 of 512 entries here),
+          # and the dialog shows `\mathbb{E}[\frac{...}]` as the snippet. After every step
+          # that writes HTML.
+          python3 tools/suchindex.py _build/html
+
+          # The hydration guard, last of the steps that touch HTML. After hydration React
+          # throws away every head tag the steps above wrote (measured on theme 2.1.1: all 12
+          # of canonical, og:url, og:site_name, og:type, og:locale, article:modified_time,
+          # twitter:card, the hreflang and markdown links are gone from the live DOM within
+          # five seconds) and brings the payload card back root-relative. This reads those
+          # tags back out of the head and re-injects them from a script that runs before
+          # hydration. Ported from the EiDL edition; SEO-NOTES.md, "Theme 2.1.1".
+          python3 tools/hydration.py "$SITE" _build/html --base "$BASE_URL" --lang en
+
           # No precompression step, deliberately. ds-skript's tools/precompress.py lays
           # a .gz and, since b037bc9, a .br beside every text file, because GitLab Pages
           # compresses nothing on its own and serves a sibling if one is there. GitHub
@@ -494,7 +560,7 @@ jobs:
           fail() { echo "::error::$1"; exit 1; }
 
           test -f _build/html/index.html || fail "no index.html was built"
-          grep -q "$BASE_URL/build/" _build/html/index.html \
+          grep -q "$BASE_URL/_public/" _build/html/index.html \
             || fail "index.html has no $BASE_URL asset paths; BASE_URL did not take"
 
           # Everything below guards the step above. Written as if/then/fi, not as
@@ -508,8 +574,8 @@ jobs:
           # chapter may well explain opening a notebook on localhost:8888. -I skips the
           # images and the PDF; measured on a local build, nothing but .html, .json,
           # sitemap.xml and robots.txt ever carried it, 62 files out of the whole tree.
-          if grep -rIq "localhost:3000" _build/html; then
-            fail "a localhost URL survived in: $(grep -rIl 'localhost:3000' _build/html | head -5 | tr '\n' ' ')"
+          if grep -rIqE "localhost:3000|pre\.render" _build/html; then
+            fail "a prerender-origin URL survived in: $(grep -rIlE "localhost:3000|pre\.render" _build/html | head -5 | tr '\n' ' ')"
           fi
 
           pages=$(find _build/html -name index.html | wc -l)
@@ -742,25 +808,27 @@ jobs:
           # reader starts a live kernel, which is tens of megabytes and not vendorable.
           # Reading the book contacts no third party; running the code in it does, and a
           # guard written against the hostnames could only be satisfied by deleting thebe.
+          # Font Awesome and the jupyter-matplotlib sheet are no longer vendored at all:
+          # tools/dead_css.py removes their <link>s, because this book has nothing that
+          # uses them (SEO-NOTES.md, "Theme 2.1.1"). Their absence is checked as strictly
+          # as the KaTeX sheet's presence.
           for u in 'katex@[0-9.]*/dist/katex.min.css' \
                    'font-awesome/[0-9.]*/css/font-awesome.css' \
-                   'jupyter-matplotlib@[0-9.]*/css/mpl_widget.css'; do
+                   'jupyter-matplotlib@[0-9.]*/css/mpl_widget.css' \
+                   'vendor/font-awesome/' 'vendor/jupyter-matplotlib/'; do
             if grep -rqsE "https://[^\"' ]*$u" --include='*.html' --include='*.js' --include='*.css' _build/html; then
               fail "a CDN reference to $u survived; see tools/vendor_assets.py"
             fi
           done
-          for p in vendor/katex/katex.min.css vendor/font-awesome/css/font-awesome.css \
-                   vendor/jupyter-matplotlib/mpl_widget.css; do
+          for p in vendor/katex/katex.min.css; do
             test -s "_build/html/$p" || fail "_build/html/$p is missing or empty"
           done
           # The KaTeX stylesheet names its fonts relative to itself, so a missing fonts/
           # directory shows up only as mathematics set in a fallback font.
           katexfonts=$(ls _build/html/vendor/katex/fonts/*.woff2 2>/dev/null | wc -l)
           [ "$katexfonts" = "20" ] || fail "$katexfonts KaTeX woff2 files in the artifact, expected 20"
-          test -s _build/html/vendor/font-awesome/fonts/fontawesome-webfont.woff2 \
-            || fail "the Font Awesome face is missing; thebe's run/stop icons would be blank squares"
           # The OFL requires the licence to travel with the font it covers.
-          for l in vendor/katex/LICENSE vendor/font-awesome/LICENSE vendor/jupyter-matplotlib/LICENSE; do
+          for l in vendor/katex/LICENSE; do
             test -s "_build/html/$l" || fail "_build/html/$l is missing"
           done
 
@@ -804,55 +872,7 @@ jobs:
           # a guard nobody could satisfy and everybody would learn to ignore. The second:
           # a root-relative url() resolves against the *site* root, not one level above the
           # stylesheet, which is a different file entirely.
-          python3 - "$BASE_URL" <<'EOF'
-          import pathlib, re, sys
-          base = (sys.argv[1] or "").strip("/")
-          root = pathlib.Path("_build/html")
-
-          def resolve(css: pathlib.Path, url: str) -> pathlib.Path | None:
-              url = url.split("?")[0].split("#")[0]
-              if not url or url.startswith(("http:", "https:", "data:", "//")):
-                  return None
-              if url.startswith("/"):
-                  rel = url.lstrip("/")
-                  if base and rel.startswith(base + "/"):
-                      rel = rel[len(base) + 1:]
-                  return root / rel
-              return css.parent / url
-
-          # Scoped to what this repository owns: the vendored stylesheets and our own
-          # myst-theme.css. MyST's theme bundles under build/ carry an unrewritten
-          # placeholder of its own -- /myst_assets_folder/_assets/plotly-*.svg, in four
-          # files -- which is upstream's and which we would not fix. Flagging it would be
-          # the unsatisfiable guard all over again. Noted for ds-skript, whose version
-          # sweeps more broadly and will meet it.
-          ours = sorted((root / "vendor").rglob("*.css")) + [root / "myst-theme.css"]
-          bad = []
-          for css in ours:
-              if not css.is_file():
-                  sys.exit(f"::error::{css} is missing")
-              text = css.read_text(encoding="utf-8")
-              faces = list(re.finditer(r"@font-face\s*\{(.*?)\}", text, re.S))
-              for face in faces:
-                  urls = re.findall(r"url\(\s*['\"]?([^'\")]+)", face.group(1))
-                  targets = [t for t in (resolve(css, u) for u in urls) if t is not None]
-                  if targets and not any(t.is_file() for t in targets):
-                      bad.append(f"{css.relative_to(root)}: @font-face with no resolvable source ({urls[:2]})")
-              # url()s outside any @font-face -- background images and the like -- have no
-              # fallback list, so each one has to resolve on its own.
-              outside = text
-              for face in reversed(faces):
-                  outside = outside[:face.start()] + outside[face.end():]
-              for u in re.findall(r"url\(\s*['\"]?([^'\")]+)", outside):
-                  t = resolve(css, u)
-                  if t is not None and not t.is_file():
-                      bad.append(f"{css.relative_to(root)} -> {u}")
-          if bad:
-              for b in bad[:8]:
-                  print(f"::error::{b}")
-              sys.exit(f"::error::{len(bad)} unresolvable CSS asset reference(s)")
-          print(f"every @font-face in our {len(ours)} stylesheets has a source that exists")
-          EOF
+          python3 tools/check_css_assets.py _build/html --base "$BASE_URL"
 
           # og:url and og:site_name on every page          # og:url and og:site_name on every page, and no chapter still carrying the
           # 48-character title suffix that SERPs truncated away on 29 of 30 pages.
@@ -881,7 +901,9 @@ jobs:
 
           # Three tags per page: the German counterpart, the self-reference and
           # x-default. A cluster missing its self-reference is discarded whole.
-          hrefl=$(find _build/html -name index.html -exec grep -o 'hreflang=' {} + | wc -l)
+          # Only the <link> tags: hydration.py's guard carries the same three as JSON, and
+          # counting the word would count them twice.
+          hrefl=$(find _build/html -name index.html -exec grep -o '<link rel="alternate" hreflang=' {} + | wc -l)
           [ "$hrefl" = "$((pages * 3))" ] || fail "$hrefl hreflang tags, expected $((pages * 3))"
           # Every German URL claimed exactly once -- two English pages naming the same
           # counterpart is a mapping error, and silently poisons both clusters.
@@ -932,6 +954,11 @@ jobs:
           # places the step above writes -- markup, hydration payload, page JSON -- and
           # re-read from the artifact, as the dates are.
           python3 tools/trailing_slash.py _build/html --base "$BASE_URL" --check
+          python3 tools/stable_card.py _build/html --check
+          python3 tools/suchindex.py _build/html --check
+          python3 tools/dead_css.py _build/html --check
+          python3 tools/webp.py _build/html --check
+          python3 tools/hydration.py --check _build/html --base "$BASE_URL" --lang en
 
           echo "$pages pages, $canon canonicals, $locs sitemap entries, $mds Markdown, $hrefl hreflang, all absolute, CNAME $want_host"
 

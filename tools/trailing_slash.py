@@ -186,6 +186,7 @@ import sys
 # The payload parser is head_meta.py's, not a second one -- see "Three places, not one".
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from head_meta import edit_payload, read_payload, routes  # noqa: E402
+import turbostream  # noqa: E402
 
 PAYLOAD_KEY = "window.__remixContext = "
 HREF = re.compile(r'(\bhref=")([^"]*)(")')
@@ -284,9 +285,46 @@ def fix_fields(node, slugs: set[str]) -> tuple[int, int]:
     return n_link, n_footer
 
 
+def fix_turbo_fields(daten: list, slugs: set[str]) -> tuple[int, int]:
+    """The same two fields in theme 2.x's flat turbo-stream payload, in place.
+
+    `{"type":"link","url":...}` nodes and the `prev`/`next` entries of every `navigation`
+    node. A changed value is appended and the node repointed, never edited in place:
+    strings are shared between nodes, and the sidebar's own entries share these.
+    """
+    n_link = n_footer = 0
+    for node, _, typ in list(turbostream.knoten_mit(daten, "type")):
+        if typ != "link":
+            continue
+        got = turbostream.hole(daten, node, "url")
+        if got is not None and without_slash(got[1], slugs):
+            turbostream.setze(daten, node, "url", got[1] + "/")
+            n_link += 1
+    for _, _, nav in list(turbostream.knoten_mit(daten, "navigation")):
+        if not isinstance(nav, dict):
+            continue
+        for k in ("prev", "next"):
+            entry = turbostream.hole(daten, nav, k)
+            if entry is None or not isinstance(entry[1], dict):
+                continue
+            got = turbostream.hole(daten, entry[1], "url")
+            if got is not None and without_slash(got[1], slugs):
+                turbostream.setze(daten, entry[1], "url", got[1] + "/")
+                n_footer += 1
+    return n_link, n_footer
+
+
 def fix_payload(doc: str, slugs: set[str]) -> tuple[str, int, int]:
     """The two fields in every loaderData route. Returns (doc, links, footer)."""
     counts = [0, 0]
+
+    def turbo(daten: list) -> int:
+        a, b = fix_turbo_fields(daten, slugs)
+        counts[0] += a
+        counts[1] += b
+        return a + b
+
+    doc, _ = turbostream.bearbeiten(doc, turbo)
 
     def mutate(payload: dict) -> bool:
         for route in routes(payload):
@@ -351,6 +389,17 @@ def check(root: pathlib.Path, base: str, slugs: set[str]) -> tuple[int, int]:
                 sys.exit(
                     f"::error::{f} links {target} without the slash; GitHub Pages answers"
                     " that with a 301"
+                )
+        daten = turbostream.lesen(doc)
+        if turbostream.vorhanden(doc) and daten is None:
+            sys.exit(f"::error::{f} has a turbo-stream payload that no longer decodes")
+        if daten is not None:
+            n_link, n_footer = fix_turbo_fields(daten, slugs)
+            if n_link or n_footer:
+                sys.exit(
+                    f"::error::{f} has {n_link} links and {n_footer} footer entries without"
+                    " the slash in its hydration payload; the DOM gets them back on the"
+                    " next render"
                 )
         if found:
             n_link = n_footer = 0

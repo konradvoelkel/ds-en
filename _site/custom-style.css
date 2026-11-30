@@ -186,3 +186,27 @@ li:has(.katex) {
     overflow-x: clip;
   }
 }
+
+/* --- The heading anchor's pilcrow comes from here, not from the text (2026-11-30) --------
+   The theme's permalink anchor carries a real "¶" text node, so every text extraction
+   (search snippets, preview services, LLM crawlers, reader modes) sees one stray character
+   per heading -- 329 in the EiDL book, measured with trafilatura. `_site/vendor/
+   install_template.py` empties the default for `children` and gives the anchor the class
+   `ds-anchor`; generated content stands in the tree but not in the text.
+
+   Screen readers keep reading the anchor's aria-label, which overrides its content.
+   `:empty` is not decoration: the same component also builds anchors that bring their own
+   content (the equation numbers "(1)"), which must not get a second character. */
+.ds-anchor:empty::after {
+  content: "¶";
+}
+
+/* --- Box headers are paragraphs now, but must not behave like prose (2026-11-30) ---------
+   `install_template.py` turns the headers of the prf and admonition boxes from `<div>` into
+   `<p>`, so they survive text extraction. A `<p>` in a prose context inherits margins the
+   `<div>` did not have (20 px above and below in the EiDL book, measured); put back exactly
+   the property the element change *gave* the header, no more. */
+p.myst-proof-title,
+p.myst-admonition-header-text {
+  margin: 0;
+}
