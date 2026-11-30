@@ -84,7 +84,7 @@ import freshness  # noqa: E402  -- the same date source, see the docstring
 import turbostream as ts  # noqa: E402
 
 # <script> blocks, any case and any spacing in the closing tag (CodeQL: bad HTML filtering regexp).
-SKRIPTE = re.compile(r"<script\b.*?</script\s*>", re.S | re.I)
+SKRIPTE = re.compile(r"<script\b.*?</script[^>]*>", re.S | re.I)
 
 MARKE = "Last updated "
 ANKER = '<div class="myst-backmatter-parts">'
