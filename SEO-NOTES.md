@@ -4032,8 +4032,19 @@ with it. Font Awesome and mpl_widget files and licences left `_site/vendor/`.
   brings the error and a second KaTeX `<link>` back (React re-renders the root). EiDL has #418 on
   every page already (on 1.4.1 too) and accepts it; this edition has been free of it since §20, so
   the dialog stays. The §27 conclusion ("data-nosnippet"; do not remove) is not reopened by this.
-* `zitierzeile.py` (a "last updated · address · cite" line on each chapter): written, **not wired**.
-  It would add one visible paragraph to every chapter; Konrad decides.
+* `zitierzeile.py`: see the next paragraph (it was held back at first and wired on 2026-12-01).
+
+**The citation line (wired 2026-12-01).** Every chapter ends with one paragraph: "Last updated
+16 October 2026 · Address of this chapter: <url> · Cite the book as a whole by its DOI: <doi>".
+Before it, a chapter's last paragraph was its last words, and no page showed a date or a citable
+address. The date is `freshness.py`'s own (one source, not two); the address comes from the step's
+argument, so no chapter source spells the domain; the DOI is there because the landing page asks to
+be cited by DOI. It is written into the markup, the turbo-stream payload (a `paragraph` appended to
+the root, so hydration renders the same), the page JSON, the Markdown twins and `llms-full.txt`
+(29 chapters x 5 places + 29 sections on the first run, 0 on a second). Checked in the browser on a
+plain chapter and on a notebook page: one line, last in the article, no #418. Cost: the PDF has no
+such line, because no publishing step runs for it. The book's text is unchanged; the line is
+publish-time output, like `article:modified_time`.
 
 **What the new gate adds.** `stable_card`, `suchindex`, `dead_css`, `webp` and `hydration` each run
 `--check` after everything else. `hydration --check` refuses a page whose guard no longer fits its

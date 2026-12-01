@@ -515,6 +515,14 @@ jobs:
           # artifact is rebuilt, and a share preview cached by Facebook, Slack or X points
           # at a file that is gone. Ported from the EiDL edition (SEO-NOTES.md, "Theme
           # 2.1.1"). After every step that writes the card's address, before the gate.
+          # A visible date and a citable address as the last paragraph of every chapter, in the
+          # markup, the hydration payload, the page JSON, the Markdown twins and llms-full.txt
+          # (a chapter's last paragraph was its last words: no date, no address anywhere on the
+          # page). The date is freshness.py's own; the line points at the DOI as well, as the
+          # landing page asks to be cited. After llms_txt.py (the Markdown must exist), before
+          # the guard. Ported from the EiDL edition; SEO-NOTES.md, "Theme 2.1.1".
+          python3 tools/zitierzeile.py "$SITE" _build/html
+
           python3 tools/stable_card.py _build/html
 
           # Deliberately NOT here: tools/no_css_dialog.py (EiDL's removal of the theme's
@@ -954,6 +962,7 @@ jobs:
           # places the step above writes -- markup, hydration payload, page JSON -- and
           # re-read from the artifact, as the dates are.
           python3 tools/trailing_slash.py _build/html --base "$BASE_URL" --check
+          python3 tools/zitierzeile.py "$SITE" _build/html --check
           python3 tools/stable_card.py _build/html --check
           python3 tools/suchindex.py _build/html --check
           python3 tools/dead_css.py _build/html --check
