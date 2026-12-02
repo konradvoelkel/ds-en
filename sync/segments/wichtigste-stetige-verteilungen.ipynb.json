@@ -1,7 +1,7 @@
 {
  "source": "wichtigste-stetige-verteilungen.ipynb",
  "target": "important-continuous-distributions.ipynb",
- "upstream": "926d3bb7ca4e43408c07090081850d6106658402",
+ "upstream": "ee947949de7fbb7041d6877ee0548abdaac44420",
  "blocks": [
   {
    "de": "c0.0",
@@ -245,7 +245,7 @@
   {
    "de": "c21",
    "kind": "code",
-   "digest": "04ad9443709ad088",
+   "digest": "381da56e3a8f8f6f",
    "en": "c21",
    "preview": "name = \"Exponentialverteilung\" lamda = 2 # 'lambda' ist in Python ein Sc…"
   },

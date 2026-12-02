@@ -1,7 +1,7 @@
 {
  "source": "normalverteilung.ipynb",
  "target": "normal-distribution.ipynb",
- "upstream": "926d3bb7ca4e43408c07090081850d6106658402",
+ "upstream": "ee947949de7fbb7041d6877ee0548abdaac44420",
  "blocks": [
   {
    "de": "c0.0",
@@ -714,9 +714,9 @@
   {
    "de": "c14.7",
    "kind": "prose",
-   "digest": "a64044dea2336c56",
+   "digest": "15a6bbb1ef8774d5",
    "en": "c14.7",
-   "preview": "Klar: Wenn der Erwartungswert nicht $0$ ist, lässt sich eine Variante al…"
+   "preview": "Klar: Wenn der Erwartungswert $\\mu$ nicht $0$ ist, muss man zuerst zentr…"
   },
   {
    "de": "c15.0",

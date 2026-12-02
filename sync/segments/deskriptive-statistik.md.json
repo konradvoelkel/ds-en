@@ -1,7 +1,7 @@
 {
  "source": "deskriptive-statistik.md",
  "target": "descriptive-statistics.md",
- "upstream": "926d3bb7ca4e43408c07090081850d6106658402",
+ "upstream": "ee947949de7fbb7041d6877ee0548abdaac44420",
  "blocks": [
   {
    "de": "0",
@@ -126,7 +126,7 @@
   {
    "de": "17",
    "kind": "prose",
-   "digest": "ceab87cf0de2590d",
+   "digest": "aa81ad9f08567c89",
    "en": "16",
    "preview": "* Bei tabellarischen Daten heißen die Spalten auch Variablen, Attribute,…"
   },
@@ -322,7 +322,7 @@
   {
    "de": "45",
    "kind": "table",
-   "digest": "1c7db7e976195e0c",
+   "digest": "94e4a60710662d04",
    "en": "44",
    "preview": "| Skalenniveau | Beispiel | sinnvolle Vergleiche | Lagemaß | Streuungsma…"
   },

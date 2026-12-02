@@ -1,7 +1,7 @@
 {
  "source": "intro-stochastik.md",
  "target": "intro-stochastics.md",
- "upstream": "926d3bb7ca4e43408c07090081850d6106658402",
+ "upstream": "ee947949de7fbb7041d6877ee0548abdaac44420",
  "blocks": [
   {
    "de": "0",
@@ -63,7 +63,7 @@
   {
    "de": "8",
    "kind": "prose",
-   "digest": "7c6e4fcb7cc93889",
+   "digest": "2d9420f8cd58899e",
    "en": "7",
    "preview": "In der Notation der Aussagenlogik schreibt sich das erste Modell als Imp…"
   },
@@ -77,7 +77,7 @@
   {
    "de": "10",
    "kind": "prose",
-   "digest": "7c21e0a3f00a88bf",
+   "digest": "490980c7f68d04da",
    "en": "9",
    "preview": "oder, wie man es in einer Programmiersprache hinschreiben würde, `(!N) |…"
   },
