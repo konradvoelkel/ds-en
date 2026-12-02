@@ -23,13 +23,13 @@ As always in computer science, one essential aim is to model a section of realit
 
 We already know logical models of reality: if it rains, the lawn gets wet. If I am hungry and then eat a lot, I am no longer hungry afterwards.
 
-In the notation of propositional logic, the first model is written as an implication. With $N$ for "the lawn is wet", $R$ for "it has rained" and $G$ for "somebody watered it", it reads
+In the notation of propositional logic, the first model is written as an implication. With $N$ for "the lawn is wet", $R$ for "it has rained" and $G$ for "somebody watered it", it first reads $R \Rightarrow N$. But we are interested in the opposite direction, the inference from the wet lawn to its cause: if we additionally assume that the lawn gets wet only through rain or watering, then
 
 $$
 N \Rightarrow R \vee G,
 $$
 
-or, as you would write it in a programming language, `(!N) || R || G`. The model is useful, but it does not answer the question that actually occupies us when we look at the wet lawn: which of the two was it? Does it rain here often? Has anybody ever watered this lawn at all? Propositional logic can only answer "at least one of the two".
+or, as you would write it in a programming language, `(!N) || R || G`. (That is not the same as $R \Rightarrow N$: the rule "rain makes things wet" on its own says nothing about the cause.) The model is useful, but it does not answer the question that actually occupies us when we look at the wet lawn: which of the two was it? Does it rain here often? Has anybody ever watered this lawn at all? Propositional logic can only answer "at least one of the two".
 
 Statistical models extend this all-or-nothing logic with degrees of plausibility: if the lawn is wet, it is plausible to assume that it rained recently. It is just as plausible that somebody watered the lawn with a garden hose. Which we find more plausible depends on what else we know about reality. If we watch the lawn for longer, we can establish how often each reason leads to a wet lawn, and sharpen our model accordingly.
 

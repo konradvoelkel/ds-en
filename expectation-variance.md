@@ -72,10 +72,10 @@ This definition may be unfamiliar, but it has the following property:
 :::{admonition} Proposition
 If $n \geq 3$ and $v \in \mathbb{R}^n$ is sorted, that is $v_i < v_j$ for $i < j$, then $v' := (v_2,\dots,v_{n-1}) \in \mathbb{R}^{n-2}$ defines a new (shorter) vector such that for all $c \in \mathbb{R}$ with $v_1 \leq c \leq v_n$:
 
-$\texttt{mae}(v,c) = \texttt{mae}(v',c) + \dfrac{v_n - v_1}{n}$.
+$\texttt{mae}(v,c) = \dfrac{n-2}{n}\,\texttt{mae}(v',c) + \dfrac{v_n - v_1}{n}$.
 :::
 
-Since the second summand does not depend on $c$, it plays no part in finding the minimum.
+Since the second summand does not depend on $c$ and the factor $\frac{n-2}{n}$ is positive, $\texttt{mae}(v,c)$ has the same minimisers as $\texttt{mae}(v',c)$.
 Applying this inductively, all that remains is to determine $\texttt{mae}(v,c)$ for vectors of length $1$ and $2$.
 We have $\texttt{mae}((v_1),c) = |v_1 - c|$, which is minimal for $c = v_1$,
 and $\texttt{mae}((v_1,v_2),c) = \frac{v_2 - v_1}{2}$, which is minimal for every $c$ between $v_1$ and $v_2$. So the median of a sorted list depends only on the middle value, or on the two middle values. The usual definition settles the latter case by choosing $\texttt{median}((v_1,v_2)) = \dfrac{v_1+v_2}{2}$, and that is what we will do from here on.
@@ -86,8 +86,8 @@ $$
 \begin{aligned}
 \texttt{mae}(v,c) &= \phantom{\dfrac{|v_1 - c|}{n} +\ } \sum_{i=1}^{n} \dfrac{|v_i -c |}{n} \\
                   &= \dfrac{|v_1 - c|}{n} + \sum_{i=2}^{n-1} \dfrac{|v_i -c |}{n} + \dfrac{|v_n - c|}{n} \\
-                  &= \sum_{i=2}^{n-1} \dfrac{|v_i -c |}{n} + \dfrac{-(v_1 - c) + (v_n - c)}{n} \\
-                  &= \texttt{mae}(v',c) + \dfrac{v_n - c + c - v_1}{n}.
+                  &= \dfrac{n-2}{n} \sum_{i=2}^{n-1} \dfrac{|v_i -c |}{n-2} + \dfrac{-(v_1 - c) + (v_n - c)}{n} \\
+                  &= \dfrac{n-2}{n}\,\texttt{mae}(v',c) + \dfrac{v_n - c + c - v_1}{n}.
 \end{aligned}
 $$
 :::
@@ -307,6 +307,8 @@ that is, as the integral of the map $X$ with respect to the measure $P$.
 This integral (the Lebesgue integral with respect to $P$) need not exist, which again means that there are random variables for which no expected value can be determined. For discrete $\Omega$ it reduces to the sum $\sum_{\omega \in \Omega} X(\omega) P(\{\omega\})$ from above, and if $X$ has a density $f$ it becomes the integral $\int x f(x)\,dx$. With this general definition the rules of calculation below can be proved for all random variables at once; that is why measure theory sets things up this way.
 ::::
 
+### Law of large numbers
+
 The expected value and the samples of a random variable are intimately connected:
 
 :::{admonition} Theorem
@@ -327,6 +329,7 @@ In what follows we shall not rack our brains any further over the notions of con
 
 That closes the circle back to the idealised sample at the start of the section: there we pretended that a sample kept to the probabilities exactly, just to arrive at the formula at all. The law of large numbers says that real samples do so arbitrarily well for large $n$ – so the detour was no detour.
 
+### Rules of calculation for the expected value
 
 :::{admonition} Lemma
 **Rules of calculation for the expected value:**
@@ -472,7 +475,7 @@ The weak law is also the law of large numbers with a number attached: the probab
 In deep learning the true loss of a model is the expected value of the loss function over the distribution of the data, and it cannot be computed, because that distribution is unknown. A mini-batch of a few data points supplies a sample mean of the loss instead: cheap, but with high variance. That is exactly the situation of the weak law of large numbers, and $\mathbb{V}X / n$ says how much noise a batch of size $n$ brings with it. The course *Introduction to Deep Learning* builds on this (stochastic gradient descent).
 :::
 
-Applying the law of large numbers to the random variable ${\left(X-\mathbb{E}(X)\right)}^2$ shows that the sample standard deviation converges to the standard deviation as well. So the sample standard deviation is a good substitute when the true variance of the random variable cannot be determined.
+Applying the law of large numbers to the random variable ${\left(X-\mathbb{E}(X)\right)}^2$ first gives that $\frac1n\sum_i (X_i-\mathbb{E}X)^2$ converges to $\mathbb{V}(X)$. The sample variance, however, uses the sample mean $\bar X_n$ instead of $\mathbb{E}X$; by the shift theorem $\frac1n\sum_i (X_i-\bar X_n)^2 = \frac1n\sum_i (X_i-\mathbb{E}X)^2 - (\bar X_n-\mathbb{E}X)^2$, and the second term tends to $0$ by the law of large numbers for $\bar X_n$. So the sample variance converges to $\mathbb{V}(X)$ and, since the square root is continuous, the sample standard deviation converges to the standard deviation as well. The sample standard deviation is therefore a good substitute when the true variance of the random variable cannot be determined.
 
 
 ### Interlude: the logarithm
